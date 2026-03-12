@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Склад-Про v36.0</title>
+    <style>
+        :root { --prm: #2563eb; --suc: #16a34a; --err: #dc2626; --bg: #f1f5f9; --dark: #1e293b; }
+        * { box-sizing: border-box; font-family: -apple-system, system-ui, sans-serif; }
+        body { background: var(--bg); margin: 0; padding-bottom: 80px; }
+        .header { background: var(--dark); color: white; padding: 15px; position: sticky; top: 0; z-index: 100; }
+        .stats { display: flex; justify-content: space-between; gap: 10px; }
+        .stats div { flex: 1; background: rgba(255,255,255,0.1); padding: 8px; border-radius: 8px; text-align: center; font-size: 11px; }
+        .stats b { display: block; font-size: 14px; color: #4ade80; }
+        .page { display: none; padding: 15px; max-width: 950px; margin: 0 auto; }
+        .page.active { display: block; }
+        .card { background: white; padding: 15px; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 8px; font-size: 14px; }
+        .btn { border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-weight: bold; color: white; width: 100%; }
+        .btn-prm { background: var(--prm); }
+        .btn-suc { background: var(--suc); }
+        .btn-err { background: var(--err); }
+        .btn-sec { background: #64748b; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th { text-align: left; padding: 10px 5px; background: #f8fafc; border-bottom: 2px solid #e2e8f0; }
+        td { padding: 8px 5px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+        .nav { position: fixed; bottom: 0; width: 100%; background: white; display: flex; height: 70px; border-top: 1px solid #ddd; z-index: 1000; }
+        .nav-btn { flex: 1; border: none; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #64748b; font-size: 10px; cursor: pointer; }
+        .nav-btn.active { color: var(--prm); border-top: 4px solid var(--prm); background: #f8fafc; }
+        .qty-input { width: 45px !important; margin: 0 !important; padding: 4px !important; text-align: center; }
+        .btn-plus { width: 28px; height: 28px; padding: 0; background: #e2e8f0; color: black; border-radius: 4px; border: 1px solid #cbd5e1; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div class="stats">
+        <div>Склад (Ост.) <b id="st-stock-sum">0.00</b></div>
+        <div>Прибыль <b id="st-profit">0.00</b></div>
+    </div>
+</div>
+
+<div id="p-stock" class="page active">
+    <div class="card">
+        <h3 id="form-title">📦 Добавить товар</h3>
+        <input type="hidden" id="edit-id">
+        <div style="display:grid; grid-template-columns: 1fr 2fr; gap:8px">
+            <input type="text" id="in-code" placeholder="Код (пусто = авто)">
+            <input type="text" id="in-name" placeholder="Название">
+        </div>
+        <div style="display:grid; grid-template-columns: 3fr 1fr 2fr; gap:8px">
+            <select id="in-cat"></select>
+            <button class="btn btn-sec" style="padding:5px; height:38px" onclick="addNewCategory()">+</button>
+            <select id="in-unit"><option value="шт">шт</option><option value="кг">кг</option></select>
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px">
+            <input type="number" id="in-buy" placeholder="Закуп" oninput="autoPrice()">
+            <input type="number" id="in-pct" placeholder="Нац. %" oninput="autoPrice()">
+            <input type="number" id="in-sell" placeholder="Продажа">
+        </div>
+        <input type="number" id="in-qty" placeholder="Количество">
+        <button class="btn btn-prm" id="btn-save" onclick="saveItem()">Сохранить на склад</button>
+        <button class="btn btn-sec" id="btn-cancel-edit" style="display:none; margin-top:5px" onclick="resetForm()">Отмена</button>
+    </div>
+    <div class="card" style="padding: 5px; overflow-x: auto;">
+        <h3>📋 Текущие остатки</h3>
+        <table>
+            <thead><tr><th>Код</th><th>Товар</th><th>Ост.</th><th>Цена</th><th>Сумма</th><th></th></tr></thead>
+            <tbody id="stock-list"></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="p-sales" class="page">
+    <div class="card">
+        <h3>🛒 Касса</h3>
+        <input type="text" id="s-search" placeholder="Поиск по имени или коду..." oninput="search()">
+        <div id="s-results" style="border:1px solid #ddd; display:none; max-height:200px; overflow-y:auto; margin-bottom:10px"></div>
+        <table>
+            <thead><tr><th>Товар</th><th>Кол-во</th><th>Сумма</th><th></th></tr></thead>
+            <tbody id="cart-list"></tbody>
+        </table>
+        <div style="text-align:right; font-size:22px; font-weight:bold; margin-top:10px" id="cart-total">0.00</div>
+        <button class="btn btn-suc" style="margin-top:10px" onclick="pay()">ОПЛАТИТЬ</button>
+    </div>
+</div>
+
+<div id="p-inv" class="page">
+    <div class="card">
+        <h3>🔍 Инвентаризация</h3>
+        <table>
+            <thead><tr><th>Код</th><th>Товар</th><th>Учет</th><th>Факт</th><th>Разн.</th></tr></thead>
+            <tbody id="inv-list"></tbody>
+        </table>
+        <button class="btn btn-suc" style="margin-top:15px" onclick="applyInventory()">Применить результаты</button>
+    </div>
+</div>
+
+<div id="p-report" class="page">
+    <div class="card">
+        <h3>📊 Прибыль</h3>
+        <div style="display:flex; gap:10px; align-items:center;">
+            <input type="date" id="rep-start">
+            <input type="date" id="rep-end">
+            <button class="btn btn-prm" style="width:auto" onclick="renderProfitReport()">OK</button>
+        </div>
+        <div style="margin-top:10px; font-weight:bold;">Прибыль: <span id="p-net">0.00</span></div>
+    </div>
+    <div class="card">
+        <table>
+            <thead><tr><th>Дата</th><th>Товар</th><th>Сумма</th></tr></thead>
+            <tbody id="rep-list-body"></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="p-in-history" class="page">
+    <div class="card">
+        <h3>🚚 История приходов</h3>
+        <div style="display:flex; gap:10px; margin-bottom:10px">
+            <input type="date" id="hist-start">
+            <input type="date" id="hist-end">
+            <button class="btn btn-prm" style="width:auto" onclick="renderInHistory()">Показать</button>
+        </div>
+        <table>
+            <thead><tr><th>Дата</th><th>Товар</th><th>Закуп</th><th>Прод.</th><th>Итого</th></tr></thead>
+            <tbody id="in-hist-list"></tbody>
+        </table>
+    </div>
+</div>
+
+<nav class="nav">
+    <button class="nav-btn active" onclick="nav('stock', this)">📦 Склад</button>
+    <button class="nav-btn" onclick="nav('sales', this)">🛒 Касса</button>
+    <button class="nav-btn" onclick="nav('inv', this)">🔍 Инвент.</button>
+    <button class="nav-btn" onclick="nav('report', this)">📊 Отчеты</button>
+    <button class="nav-btn" onclick="nav('in-history', this)">🚚 Приходы</button>
+</nav>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('sklad_v360')) || { 
+        stock:[], sales:[], arrivals:[], cats:['Общее']
+    };
+    let cart = [];
+
+    function sync() {
+        localStorage.setItem('sklad_v360', JSON.stringify(db));
+        updateStats();
+    }
+
+    function nav(id, btn) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('p-'+id).classList.add('active');
+        btn.classList.add('active');
+        if(id === 'stock') renderStock();
+        if(id === 'sales') renderCart();
+        if(id === 'inv') renderInventory();
+        if(id === 'report') renderProfitReport();
+        if(id === 'in-history') renderInHistory();
+    }
+
+    function autoPrice() {
+        let b = parseFloat(document.getElementById('in-buy').value) || 0;
+        let p = parseFloat(document.getElementById('in-pct').value) || 0;
+        if(b > 0) document.getElementById('in-sell').value = (b * (1 + p/100)).toFixed(2);
+    }
+
+    function addNewCategory() {
+        let name = prompt("Категория:");
+        if(name && !db.cats.includes(name)) { db.cats.push(name); sync(); renderStock(); }
+    }
+
+    function saveItem() {
+        let id = document.getElementById('edit-id').value;
+        let n = document.getElementById('in-name').value;
+        let q = parseFloat(document.getElementById('in-qty').value);
+        let b = parseFloat(document.getElementById('in-buy').value);
+        let s = parseFloat(document.getElementById('in-sell').value);
+        // Исправлено: если код пустой, берем последние 6 цифр таймстампа
+        let c = document.getElementById('in-code').value.trim();
+        if(!c) c = Date.now().toString().slice(-6);
+        
+        let cat = document.getElementById('in-cat').value;
+        let unit = document.getElementById('in-unit').value;
+        if(!n || isNaN(q)) return alert('Заполните название и кол-во');
+
+        let now = new Date();
+        let ts = now.toISOString();
+        let date = now.toLocaleString();
+
+        if(id) {
+            let item = db.stock.find(x => x.id == id);
+            if(q > item.qty) db.arrivals.push({ date, ts, name: n, q: (q - item.qty), buy: b, sell: s, total: (q - item.qty)*b });
+            Object.assign(item, {name, qty: q, buy: b, sell: s, code: c, cat, unit});
+        } else {
+            db.stock.push({ id: Date.now(), code: c, name: n, qty: q, buy: b, sell: s, unit, cat });
+            db.arrivals.push({ date, ts, name: n, q: q, buy: b, sell: s, total: q*b });
+        }
+        resetForm(); sync(); renderStock();
+    }
+
+    function renderStock() {
+        document.getElementById('stock-list').innerHTML = db.stock.map(i => `
+            <tr>
+                <td><small>${i.code}</small></td>
+                <td><b>${i.name}</b></td>
+                <td>${i.qty}</td>
+                <td>${i.sell}</td>
+                <td>${(i.qty * i.sell).toFixed(2)}</td>
+                <td><button class="btn btn-prm" style="padding:4px" onclick="editItem(${i.id})">Изм.</button></td>
+            </tr>`).join('');
+        document.getElementById('in-cat').innerHTML = db.cats.map(c => `<option value="${c}">${c}</option>`).join('');
+    }
+
+    function editItem(id) {
+        let i = db.stock.find(x => x.id == id);
+        document.getElementById('edit-id').value = i.id;
+        document.getElementById('in-name').value = i.name;
+        document.getElementById('in-qty').value = i.qty;
+        document.getElementById('in-buy').value = i.buy;
+        document.getElementById('in-sell').value = i.sell;
+        document.getElementById('in-code').value = i.code;
+        document.getElementById('in-cat').value = i.cat;
+        document.getElementById('in-unit').value = i.unit;
+        document.getElementById('btn-cancel-edit').style.display = "block";
+        window.scrollTo(0,0);
+    }
+
+    function resetForm() {
+        document.getElementById('edit-id').value = "";
+        ['in-name','in-qty','in-buy','in-sell','in-code','in-pct'].forEach(f => document.getElementById(f).value = '');
+        document.getElementById('btn-cancel-edit').style.display = "none";
+    }
+
+    function search() {
+        let q = document.getElementById('s-search').value.toLowerCase();
+        let res = document.getElementById('s-results');
+        if(!q) { res.style.display = 'none'; return; }
+        let found = db.stock.filter(i => (i.name.toLowerCase().includes(q) || i.code.toString().includes(q)));
+        res.innerHTML = found.map(i => `<div style="padding:10px; border-bottom:1px solid #eee">#${i.code} <b>${i.name}</b> (${i.sell}) <button class="btn btn-prm" style="width:auto; float:right;" onclick="add2Cart(${i.id})">+</button></div>`).join('');
+        res.style.display = found.length ? 'block' : 'none';
+    }
+
+    function add2Cart(id) {
+        let i = db.stock.find(x => x.id === id);
+        let e = cart.find(x => x.id === id);
+        if(e) { if(e.count < i.qty) e.count++; } else cart.push({...i, count:1});
+        renderCart();
+    }
+
+    function updateCartQty(id, val) {
+        let item = cart.find(x => x.id === id);
+        let stockItem = db.stock.find(x => x.id === id);
+        let newQty = parseFloat(val) || 0;
+        if(newQty > stockItem.qty) newQty = stockItem.qty;
+        item.count = newQty;
+        renderCart();
+    }
+
+    function renderCart() {
+        let t = 0;
+        document.getElementById('cart-list').innerHTML = cart.map(i => {
+            let sum = i.count * i.sell; t += sum;
+            return `<tr>
+                <td><b>${i.name}</b></td>
+                <td><input type="number" class="qty-input" value="${i.count}" onchange="updateCartQty(${i.id}, this.value)"> <button class="btn-plus" onclick="add2Cart(${i.id})">+</button></td>
+                <td>${sum.toFixed(2)}</td>
+                <td onclick="cart=cart.filter(x=>x.id!==${i.id});renderCart()">❌</td>
+            </tr>`;
+        }).join('');
+        document.getElementById('cart-total').innerText = t.toFixed(2);
+    }
+
+    function pay() {
+        if(!cart.length) return;
+        let ts = new Date().toISOString(), date = new Date().toLocaleString();
+        cart.forEach(c => {
+            let st = db.stock.find(s => s.id === c.id);
+            st.qty = (st.qty - c.count).toFixed(3);
+            db.sales.push({ ts, date, name: c.name, q: c.count, sum: c.count * c.sell, profit: (c.sell - c.buy) * c.count });
+        });
+        db.stock = db.stock.filter(s => s.qty > 0);
+        cart = []; sync(); renderCart(); renderStock(); alert('Готово');
+    }
+
+    function renderInventory() {
+        document.getElementById('inv-list').innerHTML = db.stock.map(i => `
+            <tr><td><small>${i.code}</small></td><td>${i.name}</td><td>${i.qty}</td><td><input type="number" step="any" class="inv-input" data-id="${i.id}" oninput="calcDiff(${i.id}, ${i.qty}, this.value)"></td><td id="inv-diff-${i.id}">0</td></tr>`).join('');
+    }
+
+    function calcDiff(id, cur, fact) {
+        let res = (parseFloat(fact) - cur).toFixed(3);
+        document.getElementById('inv-diff-'+id).innerText = isNaN(res) ? '0' : (res > 0 ? '+'+res : res);
+    }
+
+    function applyInventory() {
+        document.querySelectorAll('.inv-input').forEach(inp => {
+            if(inp.value !== "") db.stock.find(x => x.id == inp.getAttribute('data-id')).qty = parseFloat(inp.value);
+        });
+        db.stock = db.stock.filter(s => s.qty > 0);
+        sync(); renderInventory(); alert('Обновлено');
+    }
+
+    function renderProfitReport() {
+        let start = document.getElementById('rep-start').value, end = document.getElementById('rep-end').value, prof = 0, h = '';
+        db.sales.forEach(s => {
+            if(s.ts.split('T')[0] >= start && s.ts.split('T')[0] <= end) {
+                prof += s.profit; h += `<tr><td>${s.date.split(',')[0]}</td><td>${s.name}</td><td>${s.sum.toFixed(2)}</td></tr>`;
+            }
+        });
+        document.getElementById('p-net').innerText = prof.toFixed(2);
+        document.getElementById('rep-list-body').innerHTML = h;
+    }
+
+    function renderInHistory() {
+        let s = document.getElementById('hist-start').value, e = document.getElementById('hist-end').value;
+        document.getElementById('in-hist-list').innerHTML = db.arrivals.filter(a => a.ts.split('T')[0] >= s && a.ts.split('T')[0] <= e).map(a => `
+            <tr><td>${a.date.split(',')[0]}</td><td>${a.name}</td><td>${a.buy}</td><td>${a.sell}</td><td>${a.total.toFixed(2)}</td></tr>`).join('');
+    }
+
+    function updateStats() {
+        let stockVal = db.stock.reduce((a, b) => a + (b.qty * b.sell), 0);
+        let totalProf = db.sales.reduce((a, b) => a + b.profit, 0);
+        document.getElementById('st-stock-sum').innerText = stockVal.toFixed(2);
+        document.getElementById('st-profit').innerText = totalProf.toFixed(2);
+    }
+
+    renderStock();
+    updateStats();
+</script>
+</body>
+</html>
